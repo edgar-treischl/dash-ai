@@ -1,7 +1,8 @@
 """Ollama language model integration."""
 
+import json
 import time
-from typing import Optional
+from typing import Iterator, Optional
 
 import requests
 
@@ -12,7 +13,16 @@ from dash_ai.core.interfaces import ModelInterface
 class OllamaModel(ModelInterface):
     """Interface to Ollama language models."""
 
-    def __init__(self, host: str, model: str, timeout: int = 30, max_retries: int = 3):
+    def __init__(
+        self,
+        host: str,
+        model: str,
+        timeout: int = 30,
+        max_retries: int = 3,
+        temperature: float = 0.7,
+        top_p: float = 0.9,
+        num_ctx: int = 4096,
+    ):
         """Initialize Ollama model interface.
 
         Args:
@@ -28,6 +38,9 @@ class OllamaModel(ModelInterface):
         self.model = model
         self.timeout = timeout
         self.max_retries = max_retries
+        self.temperature = temperature
+        self.top_p = top_p
+        self.num_ctx = num_ctx
 
         # Verify connection on init
         self._verify_connection()
@@ -66,7 +79,7 @@ class OllamaModel(ModelInterface):
                 suggestion="Check Ollama is responding, increase timeout if needed",
             )
 
-    def generate(self, prompt: str) -> str:
+    def generate(self, prompt: str, system_prompt: str | None = None) -> str:
         """Generate response from prompt with retry logic.
 
         Args:
@@ -82,7 +95,7 @@ class OllamaModel(ModelInterface):
 
         for attempt in range(self.max_retries):
             try:
-                response = self._make_request(prompt)
+                response = self._make_request(prompt, system_prompt)
                 return response
             except (requests.exceptions.RequestException, ModelError) as e:
                 last_error = e
@@ -97,7 +110,9 @@ class OllamaModel(ModelInterface):
             suggestion="Check Ollama is running and model is available",
         )
 
-    def _make_request(self, prompt: str) -> str:
+    def _make_request(
+        self, prompt: str, system_prompt: str | None = None
+    ) -> str:
         """Make single request to Ollama API.
 
         Args:
@@ -110,13 +125,22 @@ class OllamaModel(ModelInterface):
             ModelError: On API error or network error
         """
         try:
+            payload = {
+                "model": self.model,
+                "prompt": prompt,
+                "stream": False,
+                "options": {
+                    "temperature": self.temperature,
+                    "top_p": self.top_p,
+                    "num_ctx": self.num_ctx,
+                },
+            }
+            if system_prompt:
+                payload["system"] = system_prompt
+
             response = requests.post(
                 f"{self.host}/api/generate",
-                json={
-                    "model": self.model,
-                    "prompt": prompt,
-                    "stream": False,
-                },
+                json=payload,
                 timeout=self.timeout,
             )
             response.raise_for_status()
@@ -153,3 +177,57 @@ class OllamaModel(ModelInterface):
             Model name
         """
         return self.model
+
+    def generate_stream(
+        self, prompt: str, system_prompt: str | None = None
+    ) -> Iterator[str]:
+        """Stream generated text chunks from Ollama."""
+        payload = {
+            "model": self.model,
+            "prompt": prompt,
+            "stream": True,
+            "options": {
+                "temperature": self.temperature,
+                "top_p": self.top_p,
+                "num_ctx": self.num_ctx,
+            },
+        }
+        if system_prompt:
+            payload["system"] = system_prompt
+
+        try:
+            response = requests.post(
+                f"{self.host}/api/generate",
+                json=payload,
+                timeout=self.timeout,
+                stream=True,
+            )
+            response.raise_for_status()
+            for line in response.iter_lines(decode_unicode=True):
+                if not line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise ModelError(
+                        "Ollama returned an invalid streaming response",
+                        suggestion="Check Ollama logs for errors",
+                    ) from exc
+                if "error" in event:
+                    raise ModelError(
+                        f"Ollama streaming error: {event['error']}",
+                        suggestion="Check the model name and Ollama logs",
+                    )
+                chunk = event.get("response")
+                if chunk:
+                    yield chunk
+        except requests.exceptions.Timeout:
+            raise ModelError(
+                f"Ollama streaming timed out (timeout: {self.timeout}s)",
+                suggestion="Try with a longer timeout or check Ollama performance",
+            )
+        except requests.exceptions.ConnectionError:
+            raise ModelError(
+                "Connection error: Cannot reach Ollama",
+                suggestion="Check Ollama is running with 'ollama serve'",
+            )

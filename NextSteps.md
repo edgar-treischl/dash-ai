@@ -3,11 +3,11 @@
 Goal: Evolve the existing FastAPI + Vite + Ollama + SQLite prototype into a more capable local LLM application while learning about local inference, RAG and model optimization.
 
 ## Phase 1 – Core POC improvements
-- [ ] Model configuration (model selection, temperature, context length, parameters)
-- [ ] Centralized prompt management (system prompts, templates)
-- [ ] LLM runtime abstraction (Ollama initially, MLX / llama.cpp later)
-- [ ] Improve streaming of the return; check error handling
-- [ ] Conversation history and persistence
+- [x] Model configuration (model selection, temperature, context length, parameters)
+- [x] Centralized prompt management (system prompts, templates)
+- [x] LLM runtime abstraction (Ollama initially, MLX / llama.cpp later)
+- [x] Improve streaming of the return; check error handling
+- [x] Conversation history and persistence
 
 ## Phase 2 – Advanced RAG
 - [ ] Improve document ingestion and structure-aware chunking

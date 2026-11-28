@@ -129,6 +129,28 @@ def test_ollama_max_retries_exceeded():
         assert mock_post.call_count == 2
 
 
+def test_ollama_generate_uses_model_options(mock_ollama_server):
+    """Test generation sends configured sampling and context options."""
+    _, mock_post = mock_ollama_server
+    model = OllamaModel(
+        "http://localhost:11434",
+        "mistral",
+        temperature=0.2,
+        top_p=0.8,
+        num_ctx=8192,
+    )
+
+    model.generate("Question", system_prompt="Answer briefly")
+
+    payload = mock_post.call_args.kwargs["json"]
+    assert payload["options"] == {
+        "temperature": 0.2,
+        "top_p": 0.8,
+        "num_ctx": 8192,
+    }
+    assert payload["system"] == "Answer briefly"
+
+
 def test_ollama_invalid_response():
     """Test error handling for invalid API response."""
     with patch("requests.post") as mock_post, patch("requests.get") as mock_get:

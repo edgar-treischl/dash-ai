@@ -66,6 +66,23 @@ class Config:
                 self._config["model"] = {}
             self._config["model"]["name"] = os.getenv("MODEL_NAME")
 
+        model_integer_overrides = {
+            "MODEL_TEMPERATURE": "temperature",
+            "MODEL_TOP_P": "top_p",
+            "MODEL_NUM_CTX": "num_ctx",
+            "MODEL_TIMEOUT": "timeout",
+            "MODEL_MAX_RETRIES": "max_retries",
+        }
+        for env_name, key in model_integer_overrides.items():
+            value = os.getenv(env_name)
+            if value is not None:
+                if "model" not in self._config:
+                    self._config["model"] = {}
+                if key in ("temperature", "top_p"):
+                    self._config["model"][key] = float(value)
+                else:
+                    self._config["model"][key] = int(value)
+
         # Storage overrides
         if os.getenv("STORAGE_PATH"):
             if "storage" not in self._config:

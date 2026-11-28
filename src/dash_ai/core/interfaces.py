@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import List, Sequence, Tuple
+from typing import Iterator, List, Sequence, Tuple
 
 
 @dataclass
@@ -20,7 +20,7 @@ class ModelInterface(ABC):
     """Abstract interface for LLM models."""
 
     @abstractmethod
-    def generate(self, prompt: str) -> str:
+    def generate(self, prompt: str, system_prompt: str | None = None) -> str:
         """Generate response from prompt.
 
         Args:
@@ -30,6 +30,12 @@ class ModelInterface(ABC):
             Generated text response
         """
         pass
+
+    def generate_stream(
+        self, prompt: str, system_prompt: str | None = None
+    ) -> Iterator[str]:
+        """Generate a streamed response when supported by the model runtime."""
+        yield self.generate(prompt)
 
     @abstractmethod
     def get_model_name(self) -> str:

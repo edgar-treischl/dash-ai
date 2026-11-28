@@ -58,7 +58,75 @@ class SQLiteStorage(StorageInterface):
                 """
             )
 
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS conversations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    session_id TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+                """
+            )
+            cursor.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_conversations_session
+                ON conversations(session_id, id)
+                """
+            )
+
             conn.commit()
+
+    def save_conversation_message(
+        self, session_id: str, role: str, content: str
+    ) -> None:
+        """Persist one conversation message."""
+        if role not in ("user", "assistant"):
+            raise StorageError(
+                "Conversation role must be 'user' or 'assistant'",
+                suggestion="Use the supported conversation role",
+            )
+        try:
+            with sqlite3.connect(self.db_path) as conn:
+                conn.execute(
+                    """
+                    INSERT INTO conversations (session_id, role, content)
+                    VALUES (?, ?, ?)
+                    """,
+                    (session_id, role, content),
+                )
+                conn.commit()
+        except sqlite3.DatabaseError as e:
+            raise StorageError(
+                f"Failed to save conversation message: {e}",
+                suggestion="Check database is not corrupted",
+            ) from e
+
+    def get_conversation_history(
+        self, session_id: str
+    ) -> List[Tuple[str, str]]:
+        """Get persisted (user question, assistant answer) pairs for a session."""
+        with sqlite3.connect(self.db_path) as conn:
+            rows = conn.execute(
+                """
+                SELECT role, content
+                FROM conversations
+                WHERE session_id = ?
+                ORDER BY id
+                """,
+                (session_id,),
+            ).fetchall()
+
+        history: List[Tuple[str, str]] = []
+        pending_question: str | None = None
+        for role, content in rows:
+            if role == "user":
+                pending_question = content
+            elif role == "assistant" and pending_question is not None:
+                history.append((pending_question, content))
+                pending_question = None
+        return history
 
     def save_document(self, doc: Document) -> None:
         """Save document to storage.

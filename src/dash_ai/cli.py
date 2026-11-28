@@ -124,6 +124,18 @@ def cmd_ask(app: App, args: argparse.Namespace) -> int:
         Exit code (0 for success, 1 for error)
     """
     try:
+        # Identity check avoids false positives from Mock() test doubles,
+        # which auto-create a truthy attribute for any accessed name.
+        if getattr(args, "stream", False) is True and not args.json:
+            spinner = Spinner(use_spinner=True)
+            spinner.start()
+            print()
+            for chunk in app.stream_question(args.question):
+                spinner.stop(clear=True)
+                print(chunk, end="", flush=True)
+            print()
+            return 0
+
         # Use spinner only if not JSON output
         spinner = Spinner(use_spinner=not args.json)
 
@@ -301,6 +313,12 @@ def main(argv: Optional[list] = None) -> int:
         action="store_true",
         default=False,
         help="Output result as JSON with sources and timing",
+    )
+    ask_parser.add_argument(
+        "--stream",
+        action="store_true",
+        default=False,
+        help="Stream the generated answer as it is produced",
     )
 
     # List command

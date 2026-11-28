@@ -58,3 +58,14 @@ def test_config_get_default(sample_config):
 
     value = config.get("nonexistent", "key", default="default_value")
     assert value == "default_value"
+
+
+def test_config_model_parameter_env_overrides(sample_config, monkeypatch):
+    """Test model generation parameters can be overridden by environment."""
+    monkeypatch.setenv("MODEL_TEMPERATURE", "0.25")
+    monkeypatch.setenv("MODEL_NUM_CTX", "8192")
+
+    config = Config(sample_config)
+
+    assert config.get("model", "temperature") == 0.25
+    assert config.get("model", "num_ctx") == 8192

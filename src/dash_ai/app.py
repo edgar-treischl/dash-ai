@@ -1,7 +1,7 @@
 """Application layer coordinating all components."""
 
 from pathlib import Path
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, Iterator, List, Optional, Tuple
 
 from dash_ai.answering.engine import AnsweringEngine
 from dash_ai.answering.retrieval import Retriever
@@ -36,13 +36,31 @@ class App:
         # Initialize model
         model_host = self.config.get("model", "host")
         model_name = self.config.get("model", "name")
-        self.model: ModelInterface = OllamaModel(model_host, model_name)
+        self.model: ModelInterface = OllamaModel(
+            model_host,
+            model_name,
+            timeout=self.config.get("model", "timeout", 30),
+            max_retries=self.config.get("model", "max_retries", 3),
+            temperature=self.config.get("model", "temperature", 0.7),
+            top_p=self.config.get("model", "top_p", 0.9),
+            num_ctx=self.config.get("model", "num_ctx", 4096),
+        )
 
         # Initialize retriever
         self.retriever = Retriever(self.storage)
 
         # Initialize answering engine
-        self.engine = AnsweringEngine(self.retriever, self.model)
+        self.engine = AnsweringEngine(
+            self.retriever,
+            self.model,
+            config=self.config,
+        )
+        self.conversation_session_id = "default"
+        if isinstance(self.storage, SQLiteStorage):
+            history = self.storage.get_conversation_history(
+                self.conversation_session_id
+            )
+            self.engine.history = history
 
         # Initialize readers
         self.readers = {
@@ -118,7 +136,35 @@ class App:
             top_k = self.config.get("retrieval", "top_k", 5)
 
         answer, _ = self.engine.answer(question, top_k=top_k)
+        if isinstance(self.storage, SQLiteStorage):
+            self.storage.save_conversation_message(
+                self.conversation_session_id, "user", question
+            )
+            self.storage.save_conversation_message(
+                self.conversation_session_id, "assistant", answer
+            )
         return answer
+
+    def stream_question(
+        self, question: str, top_k: Optional[int] = None
+    ) -> Iterator[str]:
+        """Stream an answer while preserving the same RAG pipeline."""
+        if top_k is None:
+            top_k = self.config.get("retrieval", "top_k", 5)
+
+        chunks, _ = self.engine.answer_stream(question, top_k=top_k)
+        complete_answer = ""
+        for chunk in chunks:
+            complete_answer += chunk
+            yield chunk
+
+        if isinstance(self.storage, SQLiteStorage):
+            self.storage.save_conversation_message(
+                self.conversation_session_id, "user", question
+            )
+            self.storage.save_conversation_message(
+                self.conversation_session_id, "assistant", complete_answer
+            )
 
     def list_documents(self) -> List[Tuple[str, int, int]]:
         """List all imported documents.
