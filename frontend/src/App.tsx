@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import { Lightbulb, BookOpen, Search } from "lucide-react";
 import { askQuestionWithStreaming, type QueryResponse, APIError } from "./api/client";
 import "./App.css";
 
@@ -52,6 +53,15 @@ function App() {
     }
   }
 
+  function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (question.trim() && !loading) {
+        handleSubmit(e as unknown as React.FormEvent);
+      }
+    }
+  }
+
   return (
     <main className="app">
       <header className="header">
@@ -75,6 +85,11 @@ function App() {
           <div className="conversation">
             {!answer && !loading && !error && (
               <div className="empty-state">
+                <div className="empty-state-icons">
+                  <Lightbulb size={48} className="icon" />
+                  <BookOpen size={48} className="icon" />
+                  <Search size={48} className="icon" />
+                </div>
                 <h3>What would you like to know?</h3>
                 <p>
                   Ask a question and your local RAG
@@ -105,6 +120,7 @@ function App() {
             <textarea
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={handleKeyDown}
               placeholder="Ask something about your documents..."
               rows={3}
               disabled={loading}
