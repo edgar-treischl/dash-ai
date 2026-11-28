@@ -307,15 +307,21 @@ class SQLiteStorage(StorageInterface):
             "diese", "dieses", "diesen", "jener", "jene", "jenes", "so", "solche",
         }
         
+        # FTS5 reserved keywords that need to be escaped
+        fts5_keywords = {"and", "or", "not"}
+
         # Extract words including German umlauts (ä, ö, ü, ß)
         terms = re.findall(r"\w+", query, re.UNICODE)
         
-        # Filter out stop words (case-insensitive)
-        filtered_terms = [term for term in terms if term.lower() not in stop_words]
+        # Filter out stop words and FTS5 keywords (case-insensitive)
+        filtered_terms = [
+            term for term in terms 
+            if term.lower() not in stop_words and term.lower() not in fts5_keywords
+        ]
         
-        # If all terms were stop words, fall back to original terms
+        # If all terms were stop words, fall back to original terms (minus FTS5 keywords)
         if not filtered_terms:
-            filtered_terms = terms
+            filtered_terms = [term for term in terms if term.lower() not in fts5_keywords]
         
         if not filtered_terms:
             return []

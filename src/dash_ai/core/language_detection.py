@@ -75,6 +75,6 @@ def get_language_instruction(language: str) -> str:
         Language-specific instruction for the model
     """
     if language == "German":
-        return "Antworte auf Deutsch."
+        return "Answer in German / Antworte auf Deutsch."
     else:
         return "Answer in English."

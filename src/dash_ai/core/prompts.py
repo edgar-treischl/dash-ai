@@ -47,7 +47,9 @@ class PromptManager:
     ) -> str:
         # Detect the language from the question
         detected_language = detect_language(question)
-        language_instruction = get_language_instruction(detected_language)
+        # Use detected language, but fall back to self.language if too ambiguous
+        language = detected_language if detected_language != "English" or self.language == "English" else self.language
+        language_instruction = get_language_instruction(language)
         
         history_text = "\n".join(
             f"User: {previous_question}\nAssistant: {previous_answer}"
