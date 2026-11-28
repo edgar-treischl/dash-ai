@@ -1,6 +1,8 @@
 """Centralized prompt templates."""
 
-from typing import Iterable, Tuple
+from typing import Iterable, Literal, Tuple
+
+from dash_ai.core.language_detection import detect_language, get_language_instruction
 
 
 class PromptManager:
@@ -43,6 +45,10 @@ class PromptManager:
         context: str,
         history: Iterable[Tuple[str, str]] = (),
     ) -> str:
+        # Detect the language from the question
+        detected_language = detect_language(question)
+        language_instruction = get_language_instruction(detected_language)
+        
         history_text = "\n".join(
             f"User: {previous_question}\nAssistant: {previous_answer}"
             for previous_question, previous_answer in history
@@ -63,7 +69,7 @@ class PromptManager:
             parts.append(f"Based on the following information:\n{context}")
         
         parts.append(
-            f"Answer this question in {self.language}: "
+            f"{language_instruction}\n"
             f"Use the information above and preserve source-specific details:\n{question}"
         )
         return "\n\n".join(parts)

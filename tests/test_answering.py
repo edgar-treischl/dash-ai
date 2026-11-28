@@ -129,6 +129,7 @@ def test_answering_engine_prompt_structure(sample_documents):
 
     # Verify prompt structure
     assert "Based on the following information:" in prompt
-    assert "Answer this question in German:" in prompt
+    # The language instruction should be present (detected from the question)
+    assert "Answer in English" in prompt or "Antworte auf Deutsch" in prompt
     assert sample_documents[0].content in prompt
     assert "Test question" in prompt

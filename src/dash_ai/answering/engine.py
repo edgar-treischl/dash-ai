@@ -4,6 +4,7 @@ from typing import Iterable, Iterator, List, Tuple
 
 from dash_ai.core.config import Config
 from dash_ai.core.interfaces import Document, ModelInterface, RetrievalInterface
+from dash_ai.core.language_detection import detect_language
 from dash_ai.core.prompts import PromptManager
 
 
@@ -63,8 +64,14 @@ class AnsweringEngine:
                 )
                 return response, []
             
+            # Provide language-appropriate fallback message
+            detected_language = detect_language(question)
+            if detected_language == "German":
+                fallback = "Ich konnte keine relevanten Informationen finden, um deine Frage zu beantworten."
+            else:
+                fallback = "I couldn't find any relevant information to answer your question."
             return (
-                "I couldn't find any relevant information to answer your question.",
+                fallback,
                 [],
             )
 
@@ -110,7 +117,13 @@ class AnsweringEngine:
                 )
                 return chunks, []
             
-            return iter(["I couldn't find any relevant information to answer your question."]), []
+            # Provide language-appropriate fallback message
+            detected_language = detect_language(question)
+            if detected_language == "German":
+                fallback = "Ich konnte keine relevanten Informationen finden, um deine Frage zu beantworten."
+            else:
+                fallback = "I couldn't find any relevant information to answer your question."
+            return iter([fallback]), []
 
         source_docs = [doc for doc, _ in results]
         prompt = self._build_prompt(question, self._build_context(source_docs))
