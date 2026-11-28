@@ -42,10 +42,27 @@ class AnsweringEngine:
         Returns:
             Tuple of (answer_text, source_documents)
         """
+        # Check if this is a meta-question - prioritize system documents
+        is_meta = self.prompt_manager._is_meta_question(question)
+        
         # Retrieve relevant documents
         results = self.retriever.retrieve(question, top_k=top_k)
+        
+        # For meta-questions, prioritize system documents (About Dash-AI)
+        if is_meta and results:
+            results = self._prioritize_system_docs(results)
 
         if not results:
+            # Check if this is a meta-question about Dash-AI itself
+            if is_meta:
+                # Answer meta-questions using system context
+                prompt = self.prompt_manager.rag_prompt(question, context="")
+                response = self.model.generate(
+                    prompt,
+                    system_prompt=self.prompt_manager.system_prompt(),
+                )
+                return response, []
+            
             return (
                 "I couldn't find any relevant information to answer your question.",
                 [],
@@ -74,8 +91,25 @@ class AnsweringEngine:
         self, question: str, top_k: int = 5
     ) -> Tuple[Iterator[str], List[Document]]:
         """Retrieve context and stream an answer."""
+        # Check if this is a meta-question - prioritize system documents
+        is_meta = self.prompt_manager._is_meta_question(question)
+        
         results = self.retriever.retrieve(question, top_k=top_k)
+        
+        # For meta-questions, prioritize system documents
+        if is_meta and results:
+            results = self._prioritize_system_docs(results)
+        
         if not results:
+            # Check if this is a meta-question about Dash-AI itself
+            if is_meta:
+                # Answer meta-questions using system context
+                prompt = self.prompt_manager.rag_prompt(question, context="")
+                chunks = self.model.generate_stream(
+                    prompt, system_prompt=self.prompt_manager.system_prompt()
+                )
+                return chunks, []
+            
             return iter(["I couldn't find any relevant information to answer your question."]), []
 
         source_docs = [doc for doc, _ in results]
@@ -131,5 +165,31 @@ class AnsweringEngine:
         for doc in documents:
             chunk_idx = doc.metadata.get("chunk_index", 0)
             formatted += f"- {doc.source} (chunk {chunk_idx})\n"
+
+        return formatted
+
+    def _prioritize_system_docs(
+        self, results: List[Tuple[Document, float]]
+    ) -> List[Tuple[Document, float]]:
+        """Prioritize system documents (About Dash-AI) for meta-questions.
+
+        Args:
+            results: List of (Document, score) tuples
+
+        Returns:
+            Reordered results with system docs first
+        """
+        system_docs = []
+        other_docs = []
+
+        for doc, score in results:
+            # Check if this is a system document
+            if "about" in doc.source.lower() or "dashain" in doc.source.lower():
+                system_docs.append((doc, score))
+            else:
+                other_docs.append((doc, score))
+
+        # Return system docs first, then others
+        return system_docs + other_docs
 
         return formatted
