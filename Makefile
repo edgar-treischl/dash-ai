@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-INPUT ?= data/knowledge/example.md
+INPUT ?= data/knowledge
 QUESTION ?= Wer ist Edgar Treischl?
 OLLAMA_PID_FILE := .ollama.pid
 

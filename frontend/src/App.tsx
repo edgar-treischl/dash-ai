@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { askQuestion, type QueryResponse, APIError } from "./api/client";
+import { askQuestionWithStreaming, type QueryResponse, APIError } from "./api/client";
 import "./App.css";
 
 function App() {
@@ -22,16 +22,11 @@ function App() {
     setRawResponse(null);
 
     try {
-      const data = await askQuestion(question);
+      const data = await askQuestionWithStreaming(question, (chunk) => {
+        setAnswer((prev) => prev + chunk);
+      });
 
       setRawResponse(data);
-      setAnswer(
-        typeof data.answer === "string"
-          ? data.answer
-          : typeof data.response === "string"
-            ? data.response
-            : JSON.stringify(data, null, 2)
-      );
     } catch (err) {
       let errorMessage = "Something went wrong.";
 

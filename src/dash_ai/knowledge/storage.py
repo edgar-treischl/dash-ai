@@ -47,13 +47,15 @@ class SQLiteStorage(StorageInterface):
             )
 
             # Create FTS5 virtual table for full-text search
+            # Use 'unicode61' tokenizer for multilingual support (German, English, etc.)
+            # This tokenizer is language-agnostic and handles Unicode properly
             cursor.execute(
                 """
                 CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(
                     id UNINDEXED,
                     title,
                     content,
-                    tokenize = 'porter'
+                    tokenize = 'unicode61'
                 )
                 """
             )
@@ -273,6 +275,9 @@ class SQLiteStorage(StorageInterface):
     def search(self, query: str, top_k: int = 5) -> List[Tuple[Document, float]]:
         """Full-text search with relevance scoring.
 
+        Supports both English and German queries. Uses prefix matching
+        to handle compound words and partial matches effectively.
+
         Args:
             query: Plain-text query; results match any word
             top_k: Maximum number of results
@@ -280,10 +285,45 @@ class SQLiteStorage(StorageInterface):
         Returns:
             List of (Document, relevance_score) tuples, score from 0.0 to 1.0
         """
-        terms = re.findall(r"[^\W_]+", query)
-        if not terms:
+        # Common stop words in English and German to filter out
+        # These words are too common to be useful for search
+        stop_words = {
+            # English
+            "the", "a", "an", "and", "or", "but", "in", "on", "at", "to",
+            "for", "of", "with", "by", "from", "is", "are", "was", "were",
+            "be", "have", "has", "do", "does", "did", "will", "would", "should",
+            "could", "can", "may", "might", "must", "shall", "what", "which",
+            "who", "where", "when", "why", "how", "this", "that", "it", "its",
+            "me", "you", "him", "her", "us", "them", "about", "tell", "get", "say",
+            # German
+            "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen",
+            "einem", "eines", "einer", "und", "oder", "aber", "in", "auf", "an",
+            "mit", "von", "zu", "für", "nach", "über", "unter", "aus", "durch",
+            "ist", "sind", "war", "waren", "bin", "bist", "seid", "habt", "habe",
+            "hat", "haben", "hatte", "hatten", "wird", "werde", "werdet", "werden",
+            "würde", "würden", "kann", "kannst", "könnt", "könnte", "sollte",
+            "müsse", "musste", "darf", "darfst", "dürft", "durfte", "was", "wer",
+            "wen", "wem", "welche", "welcher", "welches", "welch", "dieser",
+            "diese", "dieses", "diesen", "jener", "jene", "jenes", "so", "solche",
+        }
+        
+        # Extract words including German umlauts (ä, ö, ü, ß)
+        terms = re.findall(r"\w+", query, re.UNICODE)
+        
+        # Filter out stop words (case-insensitive)
+        filtered_terms = [term for term in terms if term.lower() not in stop_words]
+        
+        # If all terms were stop words, fall back to original terms
+        if not filtered_terms:
+            filtered_terms = terms
+        
+        if not filtered_terms:
             return []
-        fts_query = " OR ".join(f'"{term}"' for term in terms)
+        
+        # Use OR operator (spaces between OR) for broader matching
+        # This allows matching documents that contain ANY of the search terms
+        # Prefix matching with * for better compound word support
+        fts_query = " OR ".join(term + "*" for term in filtered_terms)
 
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.cursor()
