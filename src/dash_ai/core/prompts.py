@@ -1,6 +1,6 @@
 """Centralized prompt templates."""
 
-from typing import Iterable, Literal, Tuple
+from typing import Iterable, Tuple
 
 from dash_ai.core.language_detection import detect_language, get_language_instruction
 
@@ -31,12 +31,18 @@ class PromptManager:
     def __init__(self, language: str = "English") -> None:
         self.language = language
 
-    def system_prompt(self) -> str:
+    def language_for(self, question: str) -> str:
+        detected_language = detect_language(question)
+        return self.language if detected_language == "Unknown" else detected_language
+
+    def system_prompt(self, question: str | None = None) -> str:
+        language = self.language if question is None else self.language_for(question)
         return (
             f"{self.SYSTEM_CONTEXT}\n\n"
             "Answer concisely using only the provided documents. When you don't have information, "
             "clearly state that you need more documents to answer. For meta-questions about yourself, "
-            "use the context above."
+            "use the context above.\n\n"
+            f"{get_language_instruction(language)}"
         )
 
     def rag_prompt(
@@ -45,11 +51,7 @@ class PromptManager:
         context: str,
         history: Iterable[Tuple[str, str]] = (),
     ) -> str:
-        # Detect the language from the question
-        detected_language = detect_language(question)
-        # Use detected language, but fall back to self.language if too ambiguous
-        language = detected_language if detected_language != "English" or self.language == "English" else self.language
-        language_instruction = get_language_instruction(language)
+        language_instruction = get_language_instruction(self.language_for(question))
         
         history_text = "\n".join(
             f"User: {previous_question}\nAssistant: {previous_answer}"

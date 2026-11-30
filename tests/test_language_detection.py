@@ -15,6 +15,8 @@ class TestDetectLanguage:
         assert detect_language("Was bist du?") == "German"
         assert detect_language("Wie funktioniert das?") == "German"
         assert detect_language("Kannst du mir helfen?") == "German"
+        assert detect_language("Welche Daten werden verwendet?") == "German"
+        assert detect_language("Ist Python installiert?") == "German"
         
     def test_detect_german_with_umlauts(self):
         """Test detection of German with special characters."""
@@ -32,18 +34,19 @@ class TestDetectLanguage:
         """Test detection with mixed languages."""
         # Mostly English with one German word (can go either way)
         result = detect_language("What is ein Baum?")
-        assert result in ("English", "German")
+        assert result in ("English", "German", "Unknown")
         
         # Mostly German with one English word (can go either way)
         result = detect_language("Wer bist du und what are you?")
         # Should detect based on dominant language
-        assert result in ("English", "German")
+        assert result in ("English", "German", "Unknown")
         
     def test_empty_or_very_short_input(self):
         """Test with empty or very short input."""
-        assert detect_language("") == "English"
-        assert detect_language(" ") == "English"
-        assert detect_language("a") == "English"
+        assert detect_language("") == "Unknown"
+        assert detect_language(" ") == "Unknown"
+        assert detect_language("a") == "Unknown"
+        assert detect_language("Python?") == "Unknown"
         
     def test_detect_german_common_words(self):
         """Test detection with common German words."""
@@ -65,7 +68,9 @@ class TestGetLanguageInstruction:
         """Test German language instruction."""
         instruction = get_language_instruction("German")
         assert "Deutsch" in instruction
-        assert "German" not in instruction or "Antworte" in instruction
+        assert "nur auf Deutsch" in instruction
+        assert "keine englische Übersetzung" in instruction
+        assert "ausdrücklich" in instruction
         
     def test_english_instruction(self):
         """Test English language instruction."""

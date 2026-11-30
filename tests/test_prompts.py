@@ -135,4 +135,20 @@ class TestPromptManager:
         
         # German prompt
         prompt_de = pm_de.rag_prompt("test", "context")
-        assert "German" in prompt_de
+        assert "nur auf Deutsch" in prompt_de
+
+    @pytest.mark.parametrize(
+        ("question", "instruction"),
+        [
+            ("Wer bist du?", "nur auf Deutsch"),
+            ("Who are you?", "only in English"),
+            ("Python?", "nur auf Deutsch"),
+        ],
+    )
+    def test_language_consistent_across_prompts(self, question, instruction):
+        pm = PromptManager("German")
+        history = [("Who are you?", "I am Dash-AI. In German: Ich bin Dash-AI.")]
+        assert instruction in pm.system_prompt(question)
+        assert instruction in pm.rag_prompt(
+            question, "Dash-AI is a local knowledge assistant.", history
+        )

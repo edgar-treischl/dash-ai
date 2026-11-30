@@ -4,6 +4,7 @@ import pytest
 from unittest.mock import Mock
 
 from dash_ai.answering.engine import AnsweringEngine
+from dash_ai.core.prompts import PromptManager
 
 
 def test_answering_engine_initialization():
@@ -52,7 +53,9 @@ def test_answering_engine_no_documents():
 
     mock_model = Mock()
 
-    engine = AnsweringEngine(mock_retriever, mock_model)
+    engine = AnsweringEngine(
+        mock_retriever, mock_model, prompt_manager=PromptManager("English")
+    )
     answer, sources = engine.answer("Obscure question")
 
     assert "couldn't find" in answer

@@ -4,20 +4,20 @@ import re
 from typing import Literal
 
 
-def detect_language(text: str) -> Literal["English", "German"]:
+def detect_language(text: str) -> Literal["English", "German", "Unknown"]:
     """Detect if text is primarily English or German.
     
     Uses heuristic patterns for common German characters and words.
-    Defaults to English if ambiguous.
+    Returns Unknown if ambiguous.
     
     Args:
         text: Text to analyze (typically a user question)
         
     Returns:
-        "German" if German is detected, "English" otherwise
+        Detected language, or "Unknown" when evidence is missing or tied.
     """
     if not text or len(text.strip()) < 2:
-        return "English"
+        return "Unknown"
     
     text_lower = text.lower()
     
@@ -26,7 +26,7 @@ def detect_language(text: str) -> Literal["English", "German"]:
         # German special characters
         r'[äöüßÄÖÜ]',
         # Common German question words
-        r'\b(wer|was|wann|wo|wie|welch|warum|woher|wohin|bin|bist|sind|seid|sein|habe|hat|habt|haben|bin|werde|wirst|werdet)\b',
+        r'\b(wer|was|wann|wo|wie|welch(?:e|er|es|en|em)?|warum|woher|wohin|bin|bist|ist|sind|seid|sein|habe|hat|habt|haben|werde|wirst|wird|werden|werdet)\b',
         # Common German articles and pronouns
         r'\b(der|die|das|den|dem|des|ein|eine|einem|einen|einer|eines|ich|du|er|sie|es|wir|ihr|sie)\b',
         # Common German verbs and words
@@ -38,7 +38,7 @@ def detect_language(text: str) -> Literal["English", "German"]:
         r'\b(weg|zeit|teil|art|art|form|wort|schrift|sprache|land|staat|stadt|dorf|kirche|haus|baum|blume|frucht|tier|fisch|vogel|mensch|mann|frau|kind|name|farbe|zahl|licht|schatten|hitze|kälte|wärme|wasser|feuer|stein|sand|gras|blatt|berg|fluss|see|meer|insel|wald|baum|blume|straße|brücke|schiff|boot|auto|zug|flugzeug|traum|hoffnung|angst|liebe|haß|freude|trauer|schmerz|freundschaft|treue|tapferkeit|weisheit|gerechtigkeit|pflicht|ehre|schande|ruhm|ruf|ruf|name|titel|rang|stand|klasse|art|gattung|sorte|type|kind|sorte|typ)\b',
     ]
     
-    # English-specific patterns (less comprehensive, as English is default fallback)
+    # English-specific patterns
     english_patterns = [
         # Common English question words
         r'\b(who|what|when|where|why|how|which|is|are|am|be|being|been|have|has|had|do|does|did|will|would|should|could|can|may|might|must|ought)\b',
@@ -61,8 +61,9 @@ def detect_language(text: str) -> Literal["English", "German"]:
     # Decide based on scores
     if german_score > english_score:
         return "German"
-    
-    return "English"
+    if english_score > german_score:
+        return "English"
+    return "Unknown"
 
 
 def get_language_instruction(language: str) -> str:
@@ -75,6 +76,17 @@ def get_language_instruction(language: str) -> str:
         Language-specific instruction for the model
     """
     if language == "German":
-        return "Answer in German / Antworte auf Deutsch."
+        return (
+            "Antworte auf Deutsch und nur auf Deutsch. "
+            "Füge keine englische Übersetzung oder zweisprachige Wiederholung hinzu, "
+            "es sei denn, die aktuelle Frage verlangt dies ausdrücklich. "
+            "Die Sprache der Dokumente und früherer Antworten bestimmt nicht die Antwortsprache. "
+            "Behalte Eigennamen, Code und Quellenangaben unverändert bei."
+        )
     else:
-        return "Answer in English."
+        return (
+            "Answer in English and only in English. "
+            "Do not add a translation or a bilingual repetition unless the current question "
+            "explicitly requests it. The language of documents and previous answers does not "
+            "determine the response language. Preserve proper names, code and source references."
+        )

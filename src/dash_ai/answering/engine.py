@@ -4,7 +4,6 @@ from typing import Iterable, Iterator, List, Tuple
 
 from dash_ai.core.config import Config
 from dash_ai.core.interfaces import Document, ModelInterface, RetrievalInterface
-from dash_ai.core.language_detection import detect_language
 from dash_ai.core.prompts import PromptManager
 
 
@@ -60,12 +59,12 @@ class AnsweringEngine:
                 prompt = self.prompt_manager.rag_prompt(question, context="")
                 response = self.model.generate(
                     prompt,
-                    system_prompt=self.prompt_manager.system_prompt(),
+                    system_prompt=self.prompt_manager.system_prompt(question),
                 )
                 return response, []
             
             # Provide language-appropriate fallback message
-            detected_language = detect_language(question)
+            detected_language = self.prompt_manager.language_for(question)
             if detected_language == "German":
                 fallback = "Ich konnte keine relevanten Informationen finden, um deine Frage zu beantworten."
             else:
@@ -85,7 +84,7 @@ class AnsweringEngine:
         # Generate answer
         response = self.model.generate(
             prompt,
-            system_prompt=self.prompt_manager.system_prompt(),
+            system_prompt=self.prompt_manager.system_prompt(question),
         )
 
         # Format answer with sources
@@ -113,12 +112,12 @@ class AnsweringEngine:
                 # Answer meta-questions using system context
                 prompt = self.prompt_manager.rag_prompt(question, context="")
                 chunks = self.model.generate_stream(
-                    prompt, system_prompt=self.prompt_manager.system_prompt()
+                    prompt, system_prompt=self.prompt_manager.system_prompt(question)
                 )
                 return chunks, []
             
             # Provide language-appropriate fallback message
-            detected_language = detect_language(question)
+            detected_language = self.prompt_manager.language_for(question)
             if detected_language == "German":
                 fallback = "Ich konnte keine relevanten Informationen finden, um deine Frage zu beantworten."
             else:
@@ -128,7 +127,7 @@ class AnsweringEngine:
         source_docs = [doc for doc, _ in results]
         prompt = self._build_prompt(question, self._build_context(source_docs))
         chunks = self.model.generate_stream(
-            prompt, system_prompt=self.prompt_manager.system_prompt()
+            prompt, system_prompt=self.prompt_manager.system_prompt(question)
         )
         return chunks, source_docs
 

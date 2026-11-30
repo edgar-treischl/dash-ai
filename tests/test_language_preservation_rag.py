@@ -15,6 +15,55 @@ from dash_ai.core.prompts import PromptManager
 class TestLanguagePreservationRAG:
     """Test that RAG preserves language from input to output."""
 
+    @pytest.mark.parametrize("stream", [False, True])
+    @pytest.mark.parametrize("with_documents", [False, True])
+    def test_german_only_instruction_reaches_model(self, stream, with_documents):
+        from dash_ai.answering.engine import AnsweringEngine
+
+        retriever = Mock()
+        document = Document(
+            id="about",
+            title="About",
+            content="I am Dash-AI.",
+            source="about.md",
+            format="markdown",
+            metadata={},
+        )
+        retriever.retrieve.return_value = [(document, 1.0)] if with_documents else []
+        model = Mock()
+        model.generate.return_value = "Ich bin Dash-AI."
+        model.generate_stream.return_value = iter(["Ich bin Dash-AI."])
+        engine = AnsweringEngine(retriever, model)
+        if stream:
+            chunks, _ = engine.answer_stream("Wer bist du?")
+            assert "".join(chunks) == "Ich bin Dash-AI."
+            call = model.generate_stream.call_args
+        else:
+            engine.answer("Wer bist du?")
+            call = model.generate.call_args
+        assert "nur auf Deutsch" in call.args[0]
+        assert "keine englische Übersetzung" in call.kwargs["system_prompt"]
+
+    @pytest.mark.parametrize("stream", [False, True])
+    def test_ambiguous_question_uses_configured_fallback(self, stream):
+        from dash_ai.answering.engine import AnsweringEngine
+
+        retriever = Mock()
+        retriever.retrieve.return_value = []
+        model = Mock()
+        engine = AnsweringEngine(
+            retriever, model, prompt_manager=PromptManager("German")
+        )
+        if stream:
+            chunks, sources = engine.answer_stream("Python?")
+            answer = "".join(chunks)
+        else:
+            answer, sources = engine.answer("Python?")
+        assert "konnte keine relevanten Informationen finden" in answer
+        assert sources == []
+        model.generate.assert_not_called()
+        model.generate_stream.assert_not_called()
+
     def test_german_question_preserves_language(self):
         """Test that a German question is answered in German."""
         pm = PromptManager("English")  # Default to English
