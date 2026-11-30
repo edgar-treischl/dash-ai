@@ -1,0 +1,59 @@
+services:
+  api:
+    build:
+      context: .
+    ports:
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-8000}:8000"
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      MODEL_NAME: ${MODEL_NAME:-mistral}
+      MODEL_TEMPERATURE: ${MODEL_TEMPERATURE:-0.7}
+      MODEL_TOP_P: ${MODEL_TOP_P:-0.9}
+      MODEL_NUM_CTX: ${MODEL_NUM_CTX:-4096}
+      MODEL_TIMEOUT: ${MODEL_TIMEOUT:-30}
+      MODEL_MAX_RETRIES: ${MODEL_MAX_RETRIES:-3}
+      STORAGE_PATH: /app/data/knowledge.db
+      DATA_DIR: /knowledge
+    volumes:
+      - app_data:/app/data
+      - ./data/knowledge:/knowledge:ro
+    depends_on:
+      ollama:
+        condition: service_healthy
+      ollama-model-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "ps"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  ollama-model-init:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama"]
+    command: ["pull", "${MODEL_NAME:-mistral}"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+volumes:
+  app_data:
+  ollama_data:
