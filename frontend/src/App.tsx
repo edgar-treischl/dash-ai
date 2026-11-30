@@ -1,35 +1,59 @@
-
-import { useState } from "react";
-import { Lightbulb, BookOpen, Search } from "lucide-react";
-import { askQuestionWithStreaming, type QueryResponse, APIError } from "./api/client";
+import { useState, useRef, useEffect } from "react";
+import { Send } from "lucide-react";
+import { askQuestionWithStreaming, APIError } from "./api/client";
+import botIcon from "./assets/bot.svg";
 import "./App.css";
 
+type Exchange = {
+  id: number;
+  question: string;
+  answer: string;
+  error: string;
+  pending: boolean;
+};
+
 function App() {
+  const [history, setHistory] = useState<Exchange[]>([]);
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("");
-  const [rawResponse, setRawResponse] =
-    useState<QueryResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const historyRef = useRef<HTMLDivElement>(null);
+  const followAnswerRef = useRef(true);
+  const requestPendingRef = useRef(false);
+  const nextIdRef = useRef(0);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    const container = historyRef.current;
+    if (container && followAnswerRef.current) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [history]);
 
-    if (!question.trim() || loading) return;
+  async function submitQuestion() {
+    const submittedQuestion = question.trim();
+    if (!submittedQuestion || requestPendingRef.current) return;
 
+    requestPendingRef.current = true;
+    followAnswerRef.current = true;
+    const id = nextIdRef.current++;
+    setQuestion("");
     setLoading(true);
-    setError("");
-    setAnswer("");
-    setRawResponse(null);
+    setHistory((prev) => [
+      ...prev,
+      { id, question: submittedQuestion, answer: "", error: "", pending: true },
+    ]);
 
     try {
-      const data = await askQuestionWithStreaming(question, (chunk) => {
-        setAnswer((prev) => prev + chunk);
+      await askQuestionWithStreaming(submittedQuestion, (chunk) => {
+        setHistory((prev) =>
+          prev.map((exchange) =>
+            exchange.id === id
+              ? { ...exchange, answer: exchange.answer + chunk }
+              : exchange,
+          ),
+        );
       });
-
-      setRawResponse(data);
     } catch (err) {
-      let errorMessage = "Something went wrong.";
+      let errorMessage = "Something went wrong. Please try again.";
 
       if (err instanceof APIError) {
         if (err.status === 422) {
@@ -47,117 +71,123 @@ function App() {
         errorMessage = err.message;
       }
 
-      setError(errorMessage);
+      setHistory((prev) =>
+        prev.map((exchange) =>
+          exchange.id === id ? { ...exchange, error: errorMessage } : exchange,
+        ),
+      );
     } finally {
+      setHistory((prev) =>
+        prev.map((exchange) =>
+          exchange.id === id ? { ...exchange, pending: false } : exchange,
+        ),
+      );
+      requestPendingRef.current = false;
       setLoading(false);
-    }
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      if (question.trim() && !loading) {
-        handleSubmit(e as unknown as React.FormEvent);
-      }
     }
   }
 
   return (
     <main className="app">
       <header className="header">
-        <div>
-          <h1>LLM Playground</h1>
-          <p>Local RAG experimentation environment</p>
-        </div>
-        <span className="status">
-          <span className="status-dot" />
-          Playground
-        </span>
+        <h1>LLM Playground</h1>
+        <span>Ask your documents</span>
       </header>
 
-      <section className="workspace">
-        <div className="chat-panel">
-          <div className="panel-heading">
-            <h2>Chat</h2>
-            <span>Ask your documents</span>
-          </div>
-
-          <div className="conversation">
-            {!answer && !loading && !error && (
-              <div className="empty-state">
-                <div className="empty-state-icons">
-                  <Lightbulb size={48} className="icon" />
-                  <BookOpen size={48} className="icon" />
-                  <Search size={48} className="icon" />
-                </div>
-                <h3>What would you like to know?</h3>
-                <p>
-                  Ask a question and your local RAG
-                  pipeline will generate an answer.
-                </p>
-              </div>
-            )}
-
-            {answer && (
-              <div className="message">
-                <div className="message-label">Assistant</div>
-                <div className="answer">{answer}</div>
-              </div>
-            )}
-
-            {loading && (
-              <div className="loading">
-                Generating response...
-              </div>
-            )}
-
-            {error && (
-              <div className="error">{error}</div>
-            )}
-          </div>
-
-          <form onSubmit={handleSubmit} className="input-area">
-            <textarea
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Ask something about your documents..."
-              rows={3}
-              disabled={loading}
-            />
-
-            <div className="input-footer">
-              <span>Local LLM · RAG</span>
-              <button
-                type="submit"
-                disabled={loading || !question.trim()}
-              >
-                {loading ? "Thinking..." : "Send question"}
-              </button>
-            </div>
-          </form>
-        </div>
-
-        <aside className="response-panel">
-          <div className="panel-heading">
-            <h2>Response inspector</h2>
-            <span>Raw API output</span>
-          </div>
-
-          {rawResponse ? (
-            <pre className="json-viewer">
-              {JSON.stringify(rawResponse, null, 2)}
-            </pre>
-          ) : (
-            <div className="inspector-empty">
-              JSON responses will appear here.
+      <div
+        className="conversation"
+        ref={historyRef}
+        role="region"
+        aria-label="Conversation history"
+        tabIndex={0}
+        onScroll={(event) => {
+          const container = event.currentTarget;
+          followAnswerRef.current =
+            container.scrollHeight - container.scrollTop - container.clientHeight < 64;
+        }}
+      >
+        <div className="conversation-content">
+          {history.length === 0 && (
+            <div className="empty-state">
+              <img
+                src={botIcon}
+                className="welcome-bot"
+                alt="AI assistant"
+                width={96}
+                height={96}
+              />
+              <h2>What would you like to know?</h2>
+              <p>Ask a question about your documents. Your answers will stay here.</p>
             </div>
           )}
-        </aside>
-      </section>
+
+          {history.map((exchange) => (
+            <article
+              key={exchange.id}
+              className="exchange"
+              aria-labelledby={`question-${exchange.id}`}
+            >
+              <h2 id={`question-${exchange.id}`} className="question">
+                {exchange.question}
+              </h2>
+              <div className="answer-label">
+                <img src={botIcon} alt="" width={28} height={28} />
+                <span>AI answer</span>
+              </div>
+              <div className="answer-content" aria-busy={exchange.pending}>
+                {exchange.answer}
+              </div>
+              {exchange.pending && (
+                <p className="answer-status" role="status">
+                  {exchange.answer ? "Writing answer..." : "Searching your documents..."}
+                </p>
+              )}
+              {exchange.error && (
+                <p className="answer-error" role="alert">{exchange.error}</p>
+              )}
+            </article>
+          ))}
+        </div>
+      </div>
+
+      <form
+        className="composer"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submitQuestion();
+        }}
+      >
+        <div className="input-wrapper">
+          <textarea
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
+            placeholder="Ask a question about your documents..."
+            aria-label="Ask a question"
+            aria-describedby="input-hint"
+            rows={2}
+            className="input-field"
+          />
+          <button
+            type="submit"
+            disabled={loading || !question.trim()}
+            className="send-button"
+            aria-label="Send question"
+          >
+            <Send size={18} aria-hidden="true" />
+          </button>
+        </div>
+        <p className="input-hint" id="input-hint">
+          Enter to send, Shift+Enter for a new line
+        </p>
+      </form>
     </main>
   );
 }
 
 export default App;
-
