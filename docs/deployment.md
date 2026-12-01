@@ -60,7 +60,11 @@ Send a question to the API:
 ```bash
 curl --fail-with-body http://127.0.0.1:8000/api/query \
   -H 'Content-Type: application/json' \
-  -d '{"question":"What do the documents say about this topic?"}'
+  -d '{"question":"What do the documents say about Dash AI?"}'
+
+curl --fail-with-body 142.93.106.126:8000/api/query \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"What do the documents say about Dash AI?"}'
 ```
 
 The JSON response contains the answer and retrieved sources. For streamed
